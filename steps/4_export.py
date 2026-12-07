@@ -13,6 +13,8 @@ import argparse
 import json
 import os
 import platform
+import zipfile
+from pathlib import Path
 
 from _common import ROOT, banner
 
@@ -33,14 +35,41 @@ ap.add_argument("--model", default="Qwen/Qwen3-0.6B", help="free track: the base
 ap.add_argument("--scorer", default="exact")
 ap.add_argument("--threshold", type=float)
 ap.add_argument("--max-new", type=int, default=256)
+ap.add_argument("--backup-dir", help="optional persistent directory: write and verify one ZIP after each GGUF round-trip")
 a = ap.parse_args()
+
+
+def backup_checkpoint(name: str, files: list[Path]):
+    """Persist one verified CP4 checkpoint without changing conversion or scoring behavior."""
+    if not a.backup_dir:
+        return
+    root = Path(a.backup_dir).expanduser().resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    for f in files:
+        if not f.is_file() or f.stat().st_size <= 0:
+            raise RuntimeError(f"backup stopped: missing or empty artifact {f}")
+        if f.suffix == ".json":
+            json.loads(f.read_text(encoding="utf-8"))
+    archive = root / f"cp4-{name}.zip"
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as z:
+        for f in files:
+            z.write(f, arcname=str(f.relative_to(ROOT)))
+    if not archive.is_file() or archive.stat().st_size <= 0:
+        raise RuntimeError(f"backup stopped: could not write {archive}")
+    with zipfile.ZipFile(archive) as z:
+        if z.testzip() is not None:
+            raise RuntimeError(f"backup stopped: unreadable ZIP {archive}")
+        for f in files:
+            info = z.getinfo(str(f.relative_to(ROOT)))
+            if info.file_size != f.stat().st_size:
+                raise RuntimeError(f"backup stopped: size mismatch for {f}")
+    print(f"backup verified → {archive} ({archive.stat().st_size / 1e6:.1f} MB)", flush=True)
 
 banner("merge")
 merged = export.merge(a.adapter, "out/merged", model_id=a.model)
 tools = export.llama_tools()
 if not tools["quantize"] or not tools["server"]:
     tools.update(export.fetch_binaries())
-from pathlib import Path
 src = Path(tools["src"]) if tools["convert"] else export.fetch_converter()
 
 banner("convert → GGUF f16")
@@ -71,7 +100,8 @@ for f in files:
              else evaluate.run(be, dev, a.contract, mode="zero", k=a.k, label="live"))
     r["name"] = f.name
     r["size_mb"] = round(f.stat().st_size / 1e6, 1)
-    evaluate.save(r, "export-" + f.stem)
+    result_path = evaluate.save(r, "export-" + f.stem)
+    backup_checkpoint(f.stem, [f, result_path])
     rows.append(r)
 
 # the pre-export reference must cover exactly the tasks the exported files were run on
@@ -86,6 +116,8 @@ out = {"files": [{"file": r["name"], "size_mb": r.get("size_mb"), "pass_k": r["p
                   "format": r["format"]} for r in rows],
        "template_in_gguf": bool(tpl), "same_task_ids": bool(ids_ok), "template_kwargs_sent": not a.no_template_kwargs,
        "track": "free" if a.bench else "logix", "bench": a.bench}
-(ROOT / "results" / "export.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+export_path = ROOT / "results" / "export.json"
+export_path.write_text(json.dumps(out, indent=1), encoding="utf-8")
+backup_checkpoint("summary", [export_path])
 print("\n" + evaluate.table(rows))
 print(json.dumps(out, indent=1))
