@@ -4,7 +4,7 @@ Sinh viên: Truong Loi Vi · MSSV: 2A202603441 · Lớp: L3A · Track: 3
 Đường: LogiX · Model: `Qwen/Qwen3-0.6B` · Máy train/evaluate: Google Colab Tesla T4, CUDA FP16
 Repo: `K5-L3A-Track3-Day21-TruongLoiVi-2A202603441-LoRASFT` · Thành viên và đóng góp: xem `TEAM.md`
 Adapter: `adapters/n21-lora` (live, khôi phục từ backup Colab đã xác minh) · GGUF: đã export và lưu ngoài repository trên Google Drive.
-Link adapter / GGUF: không có URL chia sẻ trong artifact được cung cấp; repository chỉ lưu JSON evidence, không lưu model/GGUF. Công cụ AI đã dùng: OpenAI Codex và ChatGPT.
+Link adapter / GGUF: [Google Drive — adapter và GGUF](https://drive.google.com/drive/folders/1bsN0gQrwqwjXYnulmQv7oQ9q1zRSW93B?usp=sharing). Repository chỉ lưu JSON evidence, không lưu model/GGUF. Công cụ AI đã dùng: OpenAI Codex và ChatGPT.
 
 ## 1 · Mask audit
 
